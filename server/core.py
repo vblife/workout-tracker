@@ -3,6 +3,7 @@ import json,os
 from datetime import datetime,timedelta,timezone
 from zoneinfo import ZoneInfo
 from normalize import norm,fuzzy
+from validate import is_int,is_num
 import db as dbm
 import workouts,calories
 
@@ -69,7 +70,7 @@ def update_settings(c,settings):
     if k not in SETTING_KEYS: raise UserError(f"unknown setting '{k}'. Allowed: {sorted(SETTING_KEYS)}")
     if k in CLEARABLE_SETTINGS and v is None: continue
     typ=SETTING_KEYS[k]
-    if typ is float and isinstance(v,int): v=float(v)
+    if typ is float and is_int(v): v=float(v)
     if not isinstance(v,typ) or (typ is not bool and isinstance(v,bool)): raise UserError(f"setting '{k}' must be {typ.__name__}")
     if k=="unit" and v not in("lb","kg"): raise UserError("unit must be 'lb' or 'kg'")
     if k=="days_per_week" and not 1<=v<=7: raise UserError("days_per_week must be 1-7")
@@ -82,7 +83,7 @@ def update_settings(c,settings):
       except Exception: raise UserError("timezone must be a valid IANA timezone")
     if k=="hiit_defaults":
       required={"work_duration_s","rest_duration_s","rounds","warmup_s","cooldown_s"}
-      if set(v)!=required or any(not isinstance(v[x],int) or v[x]<0 for x in required) or v["work_duration_s"]<1 or v["rest_duration_s"]<1 or v["rounds"]<1:
+      if set(v)!=required or any(not is_int(v[x]) or v[x]<0 for x in required) or v["work_duration_s"]<1 or v["rest_duration_s"]<1 or v["rounds"]<1:
         raise UserError("hiit_defaults needs positive work/rest/rounds and non-negative warmup/cooldown")
   t=dbm.now()
   for k,v in settings.items():
@@ -116,11 +117,13 @@ def resolve_exercise(c,names):
   if isinstance(names,str): names=[names]
   return {"results":[resolve_one(c,n) for n in names]}
 def _lookup_exercise(c,ref):
-  if isinstance(ref,int) or (isinstance(ref,str) and ref.isdigit()):
+  if is_int(ref) or (isinstance(ref,str) and ref.isdigit()):
     r=c.execute("SELECT id FROM exercises WHERE id=?",(int(ref),)).fetchone()
-  else:
+  elif isinstance(ref,str):
     r=c.execute("SELECT id FROM exercises WHERE canonical_name=? COLLATE NOCASE",(ref,)).fetchone() \
       or c.execute("SELECT exercise_id FROM aliases WHERE alias_norm=?",(norm(ref),)).fetchone()
+  else:
+    r=None
   if not r: raise UserError(f"exercise '{ref}' not found (use exercise_id or canonical name)")
   return r[0]
 def add_alias(c,exercise,alias,lang=None):
@@ -155,9 +158,9 @@ def log_sets(c,sets,performed_at=None,notes=None,session_weight=None,weight_unit
   is not the active one (already completed/abandoned, missing, or another workout is active) nothing is saved and
   the result is status=rejected with reason and note; the sets never go to another workout."""
   if not sets: raise UserError("sets must be a non-empty list")
-  if session_weight is not None and (not isinstance(session_weight,(int,float)) or isinstance(session_weight,bool) or session_weight<=0): raise UserError("session_weight must be > 0")
+  if session_weight is not None and (not is_num(session_weight) or session_weight<=0): raise UserError("session_weight must be > 0")
   if weight_unit not in("lb","kg"): raise UserError("weight_unit must be lb or kg")
-  if planned_duration_min is not None and (not isinstance(planned_duration_min,(int,float)) or planned_duration_min<=0): raise UserError("planned_duration_min must be > 0")
+  if planned_duration_min is not None and (not is_num(planned_duration_min) or planned_duration_min<=0): raise UserError("planned_duration_min must be > 0")
   session_weight_kg=None if session_weight is None else float(session_weight)*(LB if weight_unit=="lb" else 1)
   tz=user_timezone(c); t0=_parse_time(performed_at,tz); unit_default=display_unit(c)
   if session_id is not None:
@@ -170,8 +173,8 @@ def log_sets(c,sets,performed_at=None,notes=None,session_weight=None,weight_unit
     if r["status"]!="matched": problems.append({"index":i,"input":s["exercise"],"status":r["status"],"candidates":r["candidates"]}); continue
     if not any(s.get(k) is not None for k in("reps","duration_s","distance_m")): problems.append({"index":i,"error":"need reps, duration_s or distance_m"}); continue
     for k in("reps","count"):
-      if s.get(k) is not None and (not isinstance(s[k],int) or s[k]<1): problems.append({"index":i,"error":f"{k} must be a positive integer"})
-    if s.get("weight") is not None and (not isinstance(s["weight"],(int,float)) or s["weight"]<0): problems.append({"index":i,"error":"weight must be >= 0"})
+      if s.get(k) is not None and (not is_int(s[k]) or s[k]<1): problems.append({"index":i,"error":f"{k} must be a positive integer"})
+    if s.get("weight") is not None and (not is_num(s["weight"]) or s["weight"]<0): problems.append({"index":i,"error":"weight must be >= 0"})
     if s.get("unit") not in(None,"lb","kg"): problems.append({"index":i,"error":"unit must be lb or kg"})
     if s.get("session_item_id") is not None:
       item=c.execute("""SELECT i.* FROM workout_session_items i JOIN sessions w ON w.id=i.session_id
@@ -237,13 +240,13 @@ def update_set(c,set_id,exercise=None,reps=None,weight=None,unit=None,duration_s
   if not row: raise UserError("no such set")
   eid=_lookup_exercise(c,exercise) if exercise is not None else row["exercise_id"]
   new_reps=row["reps"] if reps is None else reps
-  if new_reps is not None and (not isinstance(new_reps,int) or new_reps<1): raise UserError("reps must be a positive integer")
+  if new_reps is not None and (not is_int(new_reps) or new_reps<1): raise UserError("reps must be a positive integer")
   chosen_unit=unit or row["input_unit"] or display_unit(c)
   if chosen_unit not in("lb","kg"): raise UserError("unit must be lb or kg")
   if weight is None:
     weight_kg,input_weight,input_unit=row["weight_kg"],row["input_weight"],row["input_unit"]
   else:
-    if not isinstance(weight,(int,float)) or isinstance(weight,bool) or weight<0: raise UserError("weight must be >= 0")
+    if not is_num(weight) or weight<0: raise UserError("weight must be >= 0")
     weight_kg=float(weight)*(LB if chosen_unit=="lb" else 1); input_weight=weight; input_unit=chosen_unit
   warmup=row["is_warmup"] if is_warmup is None else int(bool(is_warmup))
   with dbm.transaction(c):
@@ -310,15 +313,15 @@ def get_context(c,days=14):
 # ---------- HIIT ----------
 def hiit_config(rounds=20,segments=None,name=None,warmup_s=10,cooldown_s=60):
   segments=segments or [{"kind":"work","seconds":40,"exercise":None},{"kind":"rest","seconds":20}]
-  if not isinstance(rounds,int) or not 1<=rounds<=100: raise UserError("rounds must be 1-100")
+  if not is_int(rounds) or not 1<=rounds<=100: raise UserError("rounds must be 1-100")
   clean=[]
   for sg in segments:
     k=sg.get("kind","work"); sec=sg.get("seconds")
     if k not in("work","rest"): raise UserError("segment kind must be work|rest")
-    if not isinstance(sec,int) or not 1<=sec<=3600: raise UserError("segment seconds must be 1-3600")
+    if not is_int(sec) or not 1<=sec<=3600: raise UserError("segment seconds must be 1-3600")
     clean.append({"kind":k,"seconds":sec,"exercise":sg.get("exercise")})
   for v in(warmup_s,cooldown_s):
-    if not isinstance(v,int) or not 0<=v<=3600: raise UserError("warmup_s/cooldown_s must be 0-3600")
+    if not is_int(v) or not 0<=v<=3600: raise UserError("warmup_s/cooldown_s must be 0-3600")
   total=warmup_s+cooldown_s+rounds*sum(x["seconds"] for x in clean)-(clean[-1]["seconds"] if clean[-1]["kind"]=="rest" else 0)  # UI skips final rest
   return {"name":name or "HIIT","rounds":rounds,"segments":clean,"warmup_s":warmup_s,"cooldown_s":cooldown_s,"planned_seconds":total}
 def routine_hiit_config(routine,lang="en",rounds=None,name=None,warmup_s=10,cooldown_s=60):
@@ -363,13 +366,13 @@ def log_hiit(c,hiit_id,completed_rounds,total_seconds,status="completed"):
 MI=1.609344; FT=0.3048
 def log_activity(c,type,duration_min,distance=None,distance_unit=None,elevation_gain=None,elevation_unit=None,performed_at=None,rpe=None,notes=None,title=None,session_item_id=None,session_weight=None,weight_unit="kg"):
   if type not in("hike","run","walk","cycle","swim","row","cardio","other"): raise UserError("type must be hike|run|walk|cycle|swim|row|cardio|other")
-  if not isinstance(duration_min,(int,float)) or duration_min<=0: raise UserError("duration_min must be > 0")
+  if not is_num(duration_min) or duration_min<=0: raise UserError("duration_min must be > 0")
   imperial=display_unit(c)=="lb"
   du=distance_unit or ("mi" if imperial else "km"); eu=elevation_unit or ("ft" if imperial else "m")
   if du not in("km","mi") or eu not in("m","ft"): raise UserError("distance_unit km|mi, elevation_unit m|ft")
   km=None if distance is None else distance*(MI if du=="mi" else 1)
   m=None if elevation_gain is None else elevation_gain*(FT if eu=="ft" else 1)
-  if session_weight is not None and (not isinstance(session_weight,(int,float)) or isinstance(session_weight,bool) or session_weight<=0): raise UserError("session_weight must be > 0")
+  if session_weight is not None and (not is_num(session_weight) or session_weight<=0): raise UserError("session_weight must be > 0")
   if weight_unit not in("lb","kg"): raise UserError("weight_unit must be lb or kg")
   session_weight_kg=None if session_weight is None else float(session_weight)*(LB if weight_unit=="lb" else 1)
   if session_item_id is not None:
@@ -391,7 +394,7 @@ def log_activity(c,type,duration_min,distance=None,distance_unit=None,elevation_
 def update_activity(c,session_id,duration_min,distance=None,distance_unit=None,elevation_gain=None,elevation_unit=None,rpe=None,notes=None,title=None):
   row=c.execute("SELECT * FROM sessions WHERE id=?",(session_id,)).fetchone()
   if not row or row["type"] not in("cardio","hike","mixed"): raise UserError("no such cardio or hike workout")
-  if not isinstance(duration_min,(int,float)) or duration_min<=0: raise UserError("duration_min must be > 0")
+  if not is_num(duration_min) or duration_min<=0: raise UserError("duration_min must be > 0")
   imperial=display_unit(c)=="lb"; du=distance_unit or ("mi" if imperial else "km"); eu=elevation_unit or ("ft" if imperial else "m")
   if du not in("km","mi") or eu not in("m","ft"): raise UserError("distance_unit km|mi, elevation_unit m|ft")
   km=row["distance_km"] if distance is None else distance*(MI if du=="mi" else 1)

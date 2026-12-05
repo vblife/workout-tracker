@@ -59,6 +59,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from render_report_html import render as _inject, safe_json  # noqa: E402
+from validate import is_int, is_num  # noqa: E402
 
 DEFAULT_TEMPLATE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "ui", "timer.html")
 DEFAULTS = {"label": "Timer", "duration_s": 60, "ready_s": 0, "lang": "en"}
@@ -79,7 +80,7 @@ INJECT_SUFFIX = "};</script>"
 
 
 def _round_count(value, name):
-    if isinstance(value, bool) or not isinstance(value, int) or not 1 <= value <= MAX_ROUNDS:
+    if not is_int(value) or not 1 <= value <= MAX_ROUNDS:
         raise ValueError(f"{name} must be a whole number 1-{MAX_ROUNDS} (got {value!r})")
     return value
 
@@ -121,7 +122,7 @@ def parse_seconds(value, name, minimum=1, maximum=MAX_SECONDS):
             raise ValueError(f"{name} must be seconds or m:ss")
     if isinstance(value, float) and value.is_integer():
         value = int(value)
-    if not isinstance(value, int):
+    if not is_int(value):
         raise ValueError(f"{name} must be a whole number of seconds")
     if not minimum <= value <= maximum:
         raise ValueError(f"{name} must be {minimum}-{maximum} seconds")
@@ -135,7 +136,7 @@ def _label(value):
 def expand_hiit(cfg):
     """Expand a hiit_timer result into intervals (same order and skip rule as hiit.html)."""
     rounds = cfg.get("rounds")
-    if isinstance(rounds, bool) or not isinstance(rounds, int) or not 1 <= rounds <= 100:
+    if not is_int(rounds) or not 1 <= rounds <= 100:
         raise ValueError("rounds must be 1-100")
     segments = cfg.get("segments") or []
     if not isinstance(segments, list) or not segments:
@@ -164,7 +165,7 @@ def expand_hiit(cfg):
 def _opt_int(value, name, minimum=0, maximum=100000):
     if value is None:
         return None
-    if isinstance(value, bool) or not isinstance(value, int) or not minimum <= value <= maximum:
+    if not is_int(value) or not minimum <= value <= maximum:
         raise ValueError(f"{name} must be a whole number {minimum}-{maximum} (got {value!r})")
     return value
 
@@ -172,7 +173,7 @@ def _opt_int(value, name, minimum=0, maximum=100000):
 def _opt_num(value, name):
     if value is None:
         return None
-    if isinstance(value, bool) or not isinstance(value, (int, float)) or value < 0:
+    if not is_num(value) or value < 0:
         raise ValueError(f"{name} must be a number >= 0 (got {value!r})")
     return value
 
@@ -287,7 +288,7 @@ def normalize_config(config):
             if kind not in KINDS:
                 raise ValueError("interval kind must be one of: " + ", ".join(KINDS))
             rnd = item.get("round", 0)
-            if isinstance(rnd, bool) or not isinstance(rnd, int) or rnd < 0:
+            if not is_int(rnd) or rnd < 0:
                 raise ValueError("interval round must be a non-negative integer")
             intervals.append({"kind": kind, "seconds": parse_seconds(item.get("seconds"), "interval seconds"),
                               "label": _label(item.get("label") or item.get("exercise")), "round": rnd})
