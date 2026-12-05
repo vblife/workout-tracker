@@ -1,5 +1,6 @@
 """Optional user profile facts that support workout calculations."""
 import db as dbm
+from validate import is_num
 
 LB = 0.45359237
 
@@ -25,7 +26,7 @@ def _recalculate_from(c, measured_at):
 
 
 def add_body_weight(c, value, unit, measured_at=None):
-    if not isinstance(value, (int, float)) or isinstance(value, bool) or value <= 0:
+    if not is_num(value) or value <= 0:
         raise _error("body weight must be greater than zero")
     if unit not in ("lb", "kg"):
         raise _error("body weight unit must be lb or kg")
@@ -59,7 +60,7 @@ def update_body_weight(c, weight_id, value, unit, measured_at=None):
     old = c.execute("SELECT * FROM body_weight WHERE id=?", (weight_id,)).fetchone()
     if not old:
         raise _error("no such body-weight entry")
-    if not isinstance(value, (int, float)) or isinstance(value, bool) or value <= 0 or unit not in ("lb", "kg"):
+    if not is_num(value) or value <= 0 or unit not in ("lb", "kg"):
         raise _error("body weight needs a positive value and lb or kg unit")
     measured_at = _utc_time(c, measured_at) if measured_at else old["measured_at"]
     kg = float(value) * (LB if unit == "lb" else 1)
