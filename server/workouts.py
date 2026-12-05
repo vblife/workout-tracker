@@ -3,6 +3,7 @@ from datetime import datetime, timedelta, timezone
 import json
 
 import db as dbm
+from validate import is_int, is_num
 
 INACTIVITY = timedelta(minutes=15)
 MODES = {"implicit", "routine", "conversational_plan"}
@@ -236,11 +237,11 @@ def start_workout(c, *, mode, title=None, items=None, source_routine_id=None, id
                   session_weight=None, weight_unit="kg", planned_duration_min=None, at=None):
     if mode not in MODES:
         raise _error("mode must be implicit|routine|conversational_plan")
-    if session_weight is not None and (not isinstance(session_weight, (int, float)) or isinstance(session_weight, bool) or session_weight <= 0):
+    if session_weight is not None and (not is_num(session_weight) or session_weight <= 0):
         raise _error("session_weight must be greater than zero")
     if weight_unit not in ("lb", "kg"):
         raise _error("weight_unit must be lb or kg")
-    if planned_duration_min is not None and (not isinstance(planned_duration_min, (int, float)) or planned_duration_min <= 0):
+    if planned_duration_min is not None and (not is_num(planned_duration_min) or planned_duration_min <= 0):
         raise _error("planned_duration_min must be greater than zero")
     session_weight_kg = None if session_weight is None else float(session_weight) * (LB if weight_unit == "lb" else 1)
     items = _start_items(c, items)
@@ -249,7 +250,7 @@ def start_workout(c, *, mode, title=None, items=None, source_routine_id=None, id
     if idempotency_key:
         existing = c.execute("SELECT id FROM sessions WHERE idempotency_key=?", (idempotency_key,)).fetchone()
         if existing:
-            return {"status": "already_started", **_session(c, existing[0])}
+            return {**_session(c, existing[0]), "status": "already_started"}
     active = c.execute("SELECT id FROM sessions WHERE status='in_progress'").fetchone()
     if active:
         raise _error("a workout is already active; resume, finish, or abandon it first")
@@ -265,7 +266,7 @@ def start_workout(c, *, mode, title=None, items=None, source_routine_id=None, id
                 VALUES(?,?,?,?,?,?,?,?,?,?,?)""", (sid, item.get("source_routine_item_id"), item.get("position", position),
                 item.get("exercise_id"), item.get("activity_name"), item.get("target_sets"), item.get("target_reps"),
                 item.get("target_weight_kg"), item.get("target_duration_s"), item.get("target_distance_m"), item.get("notes")))
-    return {"status": "started", **_session(c, sid)}
+    return {**_session(c, sid), "status": "started"}
 
 
 def session_for_log(c, at, workout_type, session_weight_kg=None, planned_duration_min=None, session_id=None):
@@ -298,7 +299,7 @@ def log_target_rejection(c, session_id, at):
     """Guard for log_sets(session_id=...): return None when sets logged at `at` would land in that workout (it is
     the active one and `at` is not before its start), else a rejection result. Nothing is written for a
     rejection: the sets are never redirected into another active workout and no new workout is started."""
-    if isinstance(session_id, bool) or not isinstance(session_id, int) or session_id < 1:
+    if not is_int(session_id) or session_id < 1:
         raise _error("session_id must be a positive integer")
     at = _dt(at)
     reconcile_active(c, at)
@@ -324,7 +325,7 @@ def finish_workout(c, at=None, session_id=None):
     """Finish the active workout. With session_id, finish it only if it is that workout: when another workout
     (or none) is active, the requested one already ended (e.g. closed after 15 minutes idle), so report it as
     already finished and leave whatever is active untouched."""
-    if session_id is not None and (isinstance(session_id, bool) or not isinstance(session_id, int) or session_id < 1):
+    if session_id is not None and (not is_int(session_id) or session_id < 1):
         raise _error("session_id must be a positive integer")
     at = _dt(at)
     reconcile_active(c, at)
@@ -339,7 +340,7 @@ def finish_workout(c, at=None, session_id=None):
         c.execute("UPDATE workout_session_items SET status='skipped' WHERE session_id=? AND status='pending'", (row["id"],))
     from calories import estimate_session
     estimate_session(c, row["id"])
-    return {"status": "completed", **_session(c, row["id"])}
+    return {**_session(c, row["id"]), "status": "completed"}
 
 
 def _already_finished(c, session_id, active_id):
@@ -361,4 +362,4 @@ def abandon_workout(c, at=None):
     with dbm.transaction(c):
         c.execute("UPDATE sessions SET status='abandoned',ended_at=? WHERE id=?", (_iso(at), row["id"]))
         c.execute("UPDATE workout_session_items SET status='skipped' WHERE session_id=? AND status='pending'", (row["id"],))
-    return {"status": "abandoned", **_session(c, row["id"])}
+    return {**_session(c, row["id"]), "status": "abandoned"}

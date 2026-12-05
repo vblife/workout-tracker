@@ -3,6 +3,7 @@ from datetime import date, datetime, timedelta, timezone
 import json
 
 import db as dbm
+from validate import is_int
 
 WORKOUT_METRICS = {"workout_sessions", "training_days", "workout_minutes", "cardio_minutes", "strength_sets", "strength_volume", "distance", "workout_calories"}
 NUTRITION_METRICS = {"calories_kcal", "protein_g", "carbohydrates_g", "fat_g", "fiber_g", "saturated_fat_g", "sugar_g", "sodium_mg"}
@@ -81,7 +82,7 @@ def update_goal(c, goal_id, **changes):
             raise _error("range goals need ordered lower_value and upper_value")
     elif value.get("target_value") is None:
         raise _error("goal target_value is required")
-    if not isinstance(value["display_precision"], int) or not 0 <= value["display_precision"] <= 6:
+    if not is_int(value["display_precision"]) or not 0 <= value["display_precision"] <= 6:
         raise _error("display_precision must be an integer from 0 to 6")
     try:
         date.fromisoformat(value["effective_start_date"])

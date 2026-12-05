@@ -7,6 +7,7 @@ import urllib.parse
 import urllib.request
 
 import db as dbm
+from validate import is_num
 
 NUTRIENTS = ("calories_kcal", "protein_g", "carbohydrates_g", "fat_g", "fiber_g", "saturated_fat_g", "sugar_g", "sodium_mg")
 ALLOWED = set(NUTRIENTS) | {"consumed_at", "capture_timezone", "estimation_method", "confidence", "usda_contributed", "estimator_version", "source_components", "uncertainty_flags"}
@@ -45,7 +46,7 @@ def validate_draft(payload, default_timezone=None):
         raise _error("nutrition draft contains forbidden fields: " + ", ".join(extra))
     clean = {name: payload.get(name) for name in NUTRIENTS}
     for name, value in clean.items():
-        if value is not None and (not isinstance(value, (int, float)) or isinstance(value, bool) or value < 0):
+        if value is not None and (not is_num(value) or value < 0):
             raise _error(f"{name} must be a non-negative number or null")
     if all(value is None for value in clean.values()):
         raise _error("at least one nutrient value is required")
@@ -191,7 +192,7 @@ def recommend_goals(inputs):
     required = RECOMMEND_INPUTS
     if inputs.get("age") is None:
         raise _error("age is required to confirm that adult recommendations are appropriate")
-    if not isinstance(inputs["age"], (int, float)) or not 18 <= inputs["age"] <= 100:
+    if not is_num(inputs["age"]) or not 18 <= inputs["age"] <= 100:
         raise _error("personalized nutrition recommendations are limited to adults")
     if any(inputs.get(flag) for flag in GUARDRAIL_FLAGS):
         raise _error("this profile needs qualified clinical nutrition guidance")
@@ -203,7 +204,7 @@ def recommend_goals(inputs):
     if inputs.get("objective") is not None and inputs["objective"] not in OBJECTIVES:
         raise _error(f"unsupported objective {inputs['objective']!r}; use one of: {', '.join(OBJECTIVES)}")
     for key in ("weight_kg", "height_cm"):
-        if inputs.get(key) is not None and (isinstance(inputs[key], bool) or not isinstance(inputs[key], (int, float)) or inputs[key] <= 0):
+        if inputs.get(key) is not None and (not is_num(inputs[key]) or inputs[key] <= 0):
             raise _error(f"{key} must be a number greater than zero")
     recommendations = {"sodium_mg_max": 2300}
     if inputs.get("weight_kg") is not None:

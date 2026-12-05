@@ -3,6 +3,7 @@ import json
 import re
 
 import db as dbm
+from validate import is_int, is_num
 import workouts
 
 LB = 0.45359237
@@ -27,7 +28,7 @@ def _exercise_id(c, value):
 def _seconds(value, name, minimum):
     if value is None:
         return None
-    if isinstance(value, bool) or not isinstance(value, int) or not minimum <= value <= 3600:
+    if not is_int(value) or not minimum <= value <= 3600:
         raise _error(f"{name} must be a whole number of seconds from {minimum} to 3600")
     return value
 
@@ -40,12 +41,12 @@ def _routine_type(value):
 
 def _rounds_fields(rounds, round_options):
     """Validate optional circuit rounds and round options; returns (rounds, round_options or None)."""
-    if rounds is not None and (isinstance(rounds, bool) or not isinstance(rounds, int) or not 1 <= rounds <= MAX_ROUNDS):
+    if rounds is not None and (not is_int(rounds) or not 1 <= rounds <= MAX_ROUNDS):
         raise _error(f"rounds must be a whole number from 1 to {MAX_ROUNDS}")
     if round_options is None or round_options == []:
         return rounds, None
     if not isinstance(round_options, list) or not 2 <= len(round_options) <= 6 or len(set(round_options)) != len(round_options) \
-            or any(isinstance(x, bool) or not isinstance(x, int) or not 1 <= x <= MAX_ROUNDS for x in round_options):
+            or any(not is_int(x) or not 1 <= x <= MAX_ROUNDS for x in round_options):
         raise _error(f"round_options must be 2-6 distinct whole numbers from 1 to {MAX_ROUNDS}")
     options = sorted(round_options)
     if rounds is None:
@@ -145,7 +146,7 @@ def _hiit_defaults(items):
     for item in items:
         if item.get("work_seconds") is None:
             duration = item.get("target_duration_s")
-            item["work_seconds"] = duration if isinstance(duration, int) and 1 <= duration <= 3600 else DEFAULT_WORK_SECONDS
+            item["work_seconds"] = duration if is_int(duration) and 1 <= duration <= 3600 else DEFAULT_WORK_SECONDS
         if item.get("rest_seconds") is None:
             item["rest_seconds"] = DEFAULT_REST_SECONDS
     return items
@@ -254,7 +255,7 @@ def _item_phase(item):
 
 
 def _rest_seconds_arg(value):
-    if isinstance(value, bool) or not isinstance(value, int) or not 0 <= value <= 3600:
+    if not is_int(value) or not 0 <= value <= 3600:
         raise _error("default_rest_s must be a whole number of seconds from 0 to 3600")
     return value
 
@@ -344,14 +345,11 @@ def guided_routine_timer(c, routine_id, lang="en", default_rest_s=GUIDED_DEFAULT
     if lang not in ("en", "zh"):
         raise _error("lang must be en or zh")
     _rest_seconds_arg(default_rest_s)
-    replay = bool(idempotency_key) and c.execute("SELECT 1 FROM sessions WHERE idempotency_key=?",
-                                                 (idempotency_key,)).fetchone() is not None
     started = start_routine(c, routine_id, idempotency_key=idempotency_key)
     session_items = {x["source_routine_item_id"]: x["id"] for x in started["items"]
                      if x.get("source_routine_item_id") is not None and x.get("status") != "replaced"}
     steps = guided_steps(routine, default_rest_s, lang, core.display_unit(c), session_items)
-    # start_workout's own "status" key is overwritten by the session's status, so report started/replayed here.
-    return {"mode": "guided", "status": "already_started" if replay else "started", "session_id": started["session_id"], "routine_id": routine_id,
+    return {"mode": "guided", "status": started["status"], "session_id": started["session_id"], "routine_id": routine_id,
             "name": routine["name"], "lang": lang, "default_rest_s": default_rest_s,
             "work_sets": sum(1 for x in steps if x["kind"] != "rest"), "steps": steps,
             "completion_handoff": COMPLETION_HANDOFF}
@@ -376,13 +374,13 @@ def _guided_set(entry, index):
     for key in ("reps", "duration_s"):
         value = entry.get(key)
         if value is not None:
-            if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+            if not is_int(value) or value < 1:
                 return None, f"entry {index}: {key} must be a positive integer"
             out[key] = value
     for key in ("weight", "distance_m"):
         value = entry.get(key)
         if value is not None:
-            if isinstance(value, bool) or not isinstance(value, (int, float)) or value < 0:
+            if not is_num(value) or value < 0:
                 return None, f"entry {index}: {key} must be a number >= 0"
             out[key] = value
     if out.get("weight") is not None and entry.get("unit") in ("lb", "kg"):
@@ -392,7 +390,7 @@ def _guided_set(entry, index):
     out["is_warmup"] = entry.get("is_warmup") is True
     item = entry.get("session_item_id")
     if item is not None:
-        if isinstance(item, bool) or not isinstance(item, int) or item < 1:
+        if not is_int(item) or item < 1:
             return None, f"entry {index}: session_item_id must be a positive integer"
         out["session_item_id"] = item
     return out, None
@@ -412,7 +410,7 @@ def log_guided_result(c, session_id, completed, ended="finished", finish=True):
     skew) is pinned to that bound. Unknown exercises save nothing (needs_confirmation). Entries with loggable
     false mark their session item completed instead."""
     import core
-    if isinstance(session_id, bool) or not isinstance(session_id, int) or session_id < 1:
+    if not is_int(session_id) or session_id < 1:
         raise _error("session_id must be a positive integer")
     if not isinstance(completed, list):
         raise _error("completed must be the runner summary's completed list")
@@ -431,7 +429,7 @@ def log_guided_result(c, session_id, completed, ended="finished", finish=True):
             problems.append({"index": index, "error": "entry must be an object"}); continue
         if entry.get("loggable") is False:
             item = entry.get("session_item_id")
-            if isinstance(item, int) and not isinstance(item, bool) and item > 0:
+            if is_int(item) and item > 0:
                 items.append(item)
             continue
         value, problem = _guided_set(entry, index)
