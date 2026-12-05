@@ -1,8 +1,8 @@
 """Phase 3: progressive overload (double progression + Epley) and daily-plan support."""
-import json,math
+import json
 from datetime import datetime,timedelta,timezone
 import core
-from core import UserError,LB,_local,_iso,_parse_time,to_unit,display_unit,get_settings,user_timezone
+from core import UserError,_local,_iso,_parse_time,to_unit,display_unit,get_settings,user_timezone
 LOWER={"quads","glutes","hamstrings","calves","legs"}
 GROUPS={"push":{"chest","triceps","shoulders"},"pull":{"back","biceps","traps","forearms"},"legs":LOWER,"core":{"core"}}
 RECOVERY_H=48
@@ -108,7 +108,6 @@ def daily_plan_context(c,date=None,now=None):
   for g,ms in GROUPS.items():
     ts=[lt[m] for m in ms if m in lt]; h=min(hrs(t) for t in ts) if ts else None
     groups[g]={"hours_since":None if h is None else round(h),"recovered":h is None or h>=RECOVERY_H}
-  cardio_types=("cardio","hike","hiit")
   def cardio_min(a,b):
     m=sum(r["duration_min"] or 0 for r in c.execute("SELECT duration_min FROM sessions WHERE type IN('cardio','hike','hiit') AND started_at>=? AND started_at<?",(a,b)))
     m+=sum((r[0] or 0)/60 for r in c.execute("SELECT x.duration_s FROM sets x JOIN exercises e ON e.id=x.exercise_id WHERE e.category IN('cardio','hike') AND x.performed_at>=? AND x.performed_at<?",(a,b)))

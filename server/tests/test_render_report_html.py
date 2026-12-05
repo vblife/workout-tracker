@@ -1,3 +1,5 @@
+import ast
+import glob
 import json
 import os
 import sys
@@ -5,6 +7,7 @@ import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 import render_report_html as r
+import render_timer_html as rt
 
 
 class RenderReportHtmlTest(unittest.TestCase):
@@ -30,6 +33,63 @@ class RenderReportHtmlTest(unittest.TestCase):
     def test_template_without_script_raises(self):
         with self.assertRaises(ValueError):
             r.render({}, "<html></html>")
+
+    def test_inject_markers_have_single_source_of_truth(self):
+        self.assertIs(rt.INJECT_PREFIX, r.INJECT_PREFIX)
+        self.assertIs(rt.INJECT_SUFFIX, r.INJECT_SUFFIX)
+        server_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+        duplicates = []
+        for path in sorted(glob.glob(os.path.join(server_dir, "*.py"))):
+            if os.path.basename(path) == "render_report_html.py":
+                continue
+            with open(path, encoding="utf-8") as handle:
+                tree = ast.parse(handle.read(), filename=path)
+            for node in ast.walk(tree):
+                if (
+                    isinstance(node, ast.Assign)
+                    and any(
+                        isinstance(val, ast.Constant)
+                        and isinstance(val.value, str)
+                        and "window.openai={toolOutput:" in val.value
+                        for val in ast.walk(node.value)
+                    )
+                ):
+                    duplicates.append(f"{os.path.basename(path)}:{node.lineno}")
+        self.assertEqual(
+            duplicates,
+            [],
+            "Import INJECT_PREFIX / INJECT_SUFFIX from render_report_html instead of duplicating the marker literal:\n  "
+            + "\n  ".join(duplicates),
+        )
+
+    def test_server_modules_have_no_unused_top_level_imports(self):
+        server_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+        unused = []
+        for path in sorted(glob.glob(os.path.join(server_dir, "*.py"))):
+            with open(path, encoding="utf-8") as handle:
+                tree = ast.parse(handle.read(), filename=path)
+            imported = {}
+            for node in tree.body:
+                if isinstance(node, ast.Import):
+                    for alias in node.names:
+                        imported[alias.asname or alias.name.split(".")[0]] = node.lineno
+                elif isinstance(node, ast.ImportFrom):
+                    for alias in node.names:
+                        if alias.name != "*":
+                            imported[alias.asname or alias.name] = node.lineno
+            used = {
+                node.id
+                for node in ast.walk(tree)
+                if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load)
+            }
+            for name, lineno in sorted(imported.items(), key=lambda x: x[1]):
+                if name not in used:
+                    unused.append(f"server/{os.path.basename(path)}:{lineno}: unused import '{name}'")
+        self.assertEqual(
+            unused,
+            [],
+            "Remove unused top-level imports in server/*.py:\n  " + "\n  ".join(unused),
+        )
 
 
 if __name__ == "__main__":

@@ -3,7 +3,7 @@ import json
 from datetime import datetime,date,timedelta,timezone
 import core
 import workouts,goals
-from core import UserError,_local,_iso,_parse_time,to_unit,display_unit,get_settings,user_timezone,MI,FT
+from core import UserError,_bucket,_local,_iso,_parse_time,to_unit,display_unit,get_settings,user_timezone,MI,FT
 PERIODS=("day","week","month","quarter","year","all")
 def period_bounds(period,anchor):
   d=anchor
@@ -296,7 +296,6 @@ def report(c,period="week",anchor_date=None,now=None):
     out["milestones"]={"sessions_total":tot_sessions,"reached":ms,"next":next((m for m in(10,25,50,100,200,365,500,1000) if m>tot_sessions),None)}
   out["highlights"]=_highlights(out)
   return out
-from core import _bucket
 def _highlights(r):
   h=[]; s=r["summary"]
   if r["period"]!="all": h.append(f"{s['days_trained']} training days (target {r['target_days_per_week']}/week).")
