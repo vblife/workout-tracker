@@ -345,14 +345,11 @@ def guided_routine_timer(c, routine_id, lang="en", default_rest_s=GUIDED_DEFAULT
     if lang not in ("en", "zh"):
         raise _error("lang must be en or zh")
     _rest_seconds_arg(default_rest_s)
-    replay = bool(idempotency_key) and c.execute("SELECT 1 FROM sessions WHERE idempotency_key=?",
-                                                 (idempotency_key,)).fetchone() is not None
     started = start_routine(c, routine_id, idempotency_key=idempotency_key)
     session_items = {x["source_routine_item_id"]: x["id"] for x in started["items"]
                      if x.get("source_routine_item_id") is not None and x.get("status") != "replaced"}
     steps = guided_steps(routine, default_rest_s, lang, core.display_unit(c), session_items)
-    # start_workout's own "status" key is overwritten by the session's status, so report started/replayed here.
-    return {"mode": "guided", "status": "already_started" if replay else "started", "session_id": started["session_id"], "routine_id": routine_id,
+    return {"mode": "guided", "status": started["status"], "session_id": started["session_id"], "routine_id": routine_id,
             "name": routine["name"], "lang": lang, "default_rest_s": default_rest_s,
             "work_sets": sum(1 for x in steps if x["kind"] != "rest"), "steps": steps,
             "completion_handoff": COMPLETION_HANDOFF}

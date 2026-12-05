@@ -1,3 +1,5 @@
+import ast
+import glob
 import os
 import tempfile
 import unittest
@@ -56,6 +58,8 @@ class WorkoutLifecycleTest(unittest.TestCase):
     def test_start_is_idempotent_and_does_not_replace_active(self):
         first = workouts.start_workout(self.c, mode="routine", title="A", idempotency_key="request-1", at=utc("2026-10-01T08:00:00Z"))
         retry = workouts.start_workout(self.c, mode="routine", title="A", idempotency_key="request-1", at=utc("2026-10-01T08:01:00Z"))
+        self.assertEqual(first["status"], "started")
+        self.assertEqual(retry["status"], "already_started")
         self.assertEqual(first["session_id"], retry["session_id"])
         with self.assertRaises(core.UserError):
             workouts.start_workout(self.c, mode="routine", title="B", at=utc("2026-10-01T08:02:00Z"))
@@ -115,6 +119,32 @@ class WorkoutLifecycleTest(unittest.TestCase):
         started = routines.start_routine(self.c, routine["routine_id"], at="2026-10-01T08:00:00Z")
         estimate = calories.estimate_session(self.c, started["session_id"])
         self.assertEqual(estimate["duration_min"], 60)
+
+    def test_status_key_never_precedes_dict_spread_in_server(self):
+        """Enforce {**obj, 'status': ...} instead of {'status': ..., **obj} so spreads cannot clobber status."""
+        server_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+        violations = []
+        for path in sorted(glob.glob(os.path.join(server_dir, "*.py"))):
+            with open(path, encoding="utf-8") as handle:
+                tree = ast.parse(handle.read(), filename=path)
+            for node in ast.walk(tree):
+                if not isinstance(node, ast.Dict):
+                    continue
+                saw_status = False
+                for key in node.keys:
+                    if key is None:
+                        if saw_status:
+                            rel = os.path.relpath(path, os.path.dirname(server_dir))
+                            violations.append(f"{rel}:{node.lineno}: {ast.unparse(node)}")
+                            break
+                    elif isinstance(key, ast.Constant) and key.value == "status":
+                        saw_status = True
+        self.assertEqual(
+            violations,
+            [],
+            "Place **spread before 'status' (e.g. {**obj, 'status': ...}) so unpacked keys cannot silently "
+            "overwrite 'status':\n  " + "\n  ".join(violations),
+        )
 
 
 if __name__ == "__main__":
