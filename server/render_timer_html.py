@@ -58,12 +58,12 @@ import re
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from render_report_html import render as _inject, safe_json  # noqa: E402
+from render_report_html import INJECT_PREFIX, INJECT_SUFFIX, render as _inject, safe_json  # noqa: E402
 
 DEFAULT_TEMPLATE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "ui", "timer.html")
 DEFAULTS = {"label": "Timer", "duration_s": 60, "ready_s": 0, "lang": "en"}
 KINDS = ("work", "rest", "warmup", "cooldown", "interval")
-LANGS = ("en", "zh")  # must match the STRINGS tables in ui/timer.html
+LANGS = ("en", "zh")
 REMOVED_KEYS = ("strings",)  # per-label overrides were removed; fail loudly instead of ignoring them
 CJK = re.compile(r"[\u2e80-\u9fff\uac00-\ud7af\uf900-\ufaff\uff00-\uffef]")
 FLAGS = ("sound", "speech", "vibrate", "keep_awake", "tick")
@@ -74,8 +74,6 @@ MAX_ROUND_OPTIONS = 6
 GUIDED_WORK_KINDS = ("work", "warmup", "cooldown")
 RUN_KEYS = ("hiit_id", "session_id", "session_item_ids")  # per-run values: kept out of the cache key
 CACHE_KEY_LEN = 32
-INJECT_PREFIX = "<script>window.openai={toolOutput:"  # written by render_report_html.render
-INJECT_SUFFIX = "};</script>"
 
 
 def _round_count(value, name):
@@ -340,9 +338,6 @@ def render(config, template_html):
 
 def _without_run_fields(normalized):
     return {k: v for k, v in normalized.items() if k not in RUN_KEYS}
-
-
-_without_hiit_id = _without_run_fields  # older name
 
 
 def fingerprint(normalized, template_html):

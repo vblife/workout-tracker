@@ -320,10 +320,6 @@ def log_target_rejection(c, session_id, at):
             "session_status": workout["status"] if workout else None, "active_session_id": active_id, "note": note}
 
 
-def touch(c, session_id, at):
-    c.execute("UPDATE sessions SET last_activity_at=? WHERE id=? AND status='in_progress'", (_iso(_dt(at)), session_id))
-
-
 def finish_workout(c, at=None, session_id=None):
     """Finish the active workout. With session_id, finish it only if it is that workout: when another workout
     (or none) is active, the requested one already ended (e.g. closed after 15 minutes idle), so report it as

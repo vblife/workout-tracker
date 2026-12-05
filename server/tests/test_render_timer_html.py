@@ -11,7 +11,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 import core
 import render_timer_html as r
 
-PREFIX = "<script>window.openai={toolOutput:"
+PREFIX = r.INJECT_PREFIX
 CJK = re.compile(r"[\u2e80-\u9fff\uac00-\ud7af\uf900-\ufaff\uff00-\uffef]")
 # The same ranges written as JS/JSON \\uXXXX escapes, any hex case.
 ESCAPED_CJK = re.compile(r"(?i)\\u(?:2e|2f|3[0-9a-f]|[4-9][0-9a-f]|a[c-f]|[bc][0-9a-f]|d[0-7]|f9|fa|ff)[0-9a-f]{2}")

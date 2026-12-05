@@ -7,6 +7,8 @@ import json
 import os
 
 DEFAULT_TEMPLATE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "ui", "report.html")
+INJECT_PREFIX = "<script>window.openai={toolOutput:"
+INJECT_SUFFIX = "};</script>"
 
 
 def safe_json(data):
@@ -26,7 +28,7 @@ def render(report, template_html):
     idx = template_html.find(marker)
     if idx < 0:
         raise ValueError("template has no <script> tag")
-    inject = "<script>window.openai={toolOutput:" + safe_json(report) + "};</script>"
+    inject = INJECT_PREFIX + safe_json(report) + INJECT_SUFFIX
     return template_html[:idx] + inject + template_html[idx:]
 
 

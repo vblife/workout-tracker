@@ -19,7 +19,7 @@ sys.path.insert(0, os.path.dirname(__file__))
 import live_db_guard  # noqa: E402,F401  (also under plain unittest: never open the live database)
 
 SCRIPT = os.path.join(os.path.dirname(r.__file__), "render_timer_html.py")
-PREFIX = "<script>window.openai={toolOutput:"
+PREFIX = r.INJECT_PREFIX
 
 
 def template():
