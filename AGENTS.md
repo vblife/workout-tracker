@@ -14,9 +14,5 @@ These rules apply to every coding agent (Grok Bot, Cursor, or any other) working
 - Put the test command and its result (e.g. `90 passed`) in the PR description.
 - Add or update tests for any behavior change.
 
-## Content
-- Files under `skills/` must be English only (enforced by `test_skill_files_are_english_only`).
-- Do not hard-code machine-specific absolute paths; resolve paths relative to the repo.
-
 ## Contracts
 - Do not invent APIs, tool names, or data fields. Read the existing code in `server/` (and any docs) first and follow what is there.
