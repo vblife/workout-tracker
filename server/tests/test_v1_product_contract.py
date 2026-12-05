@@ -1,3 +1,4 @@
+import glob
 import os
 import re
 import unittest
@@ -9,6 +10,21 @@ SKILLS = {
     "vblife-workout-routine", "vblife-workout-nutrition", "vblife-workout-report",
     "vblife-workout-analysis", "vblife-workout-install",
 }
+MACHINE_PATH_RE = re.compile(r"(?:/(?:home|Users|root)/[^\s\"'`<>)]+|[A-Za-z]:\\[^\s\"'`<>)]+)")
+ALLOWED_INSTALL_PATHS = {
+    "skills/vblife-workout-install/SKILL.md": {"/home/vblife/workout"},
+}
+
+
+def find_machine_specific_paths(text, rel_path):
+    allowed = ALLOWED_INSTALL_PATHS.get(rel_path, set())
+    hits = []
+    for lineno, line in enumerate(text.splitlines(), 1):
+        for match in MACHINE_PATH_RE.findall(line):
+            cleaned = match.rstrip(".,;:")
+            if cleaned not in allowed:
+                hits.append(f"{rel_path}:{lineno}: {cleaned}")
+    return hits
 
 
 def read(path):
@@ -93,6 +109,27 @@ class ProductContractTest(unittest.TestCase):
         self.assertNotIn("workout-tracker", text)
         self.assertNotIn("/home/box/workout", text)
         self.assertNotIn("fallback_url", text)
+
+    def test_no_machine_specific_absolute_paths(self):
+        candidates = (
+            glob.glob(os.path.join(ROOT, "server", "*.py"))
+            + glob.glob(os.path.join(ROOT, "server", "ui", "*"))
+            + glob.glob(os.path.join(ROOT, "skills", "*", "SKILL.md"))
+            + [os.path.join(ROOT, "bot", "instructions.md"), os.path.join(ROOT, "bot", "routines.yaml")]
+            + glob.glob(os.path.join(ROOT, "evals", "*"))
+        )
+        violations = []
+        for path in sorted(candidates):
+            if not os.path.isfile(path):
+                continue
+            rel = os.path.relpath(path, ROOT)
+            violations.extend(find_machine_specific_paths(read(rel), rel))
+        self.assertEqual(
+            violations,
+            [],
+            "Do not hard-code machine-specific absolute paths; resolve paths relative to the repo instead:\n  "
+            + "\n  ".join(violations),
+        )
 
 
 if __name__ == "__main__":
