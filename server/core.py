@@ -102,7 +102,7 @@ def resolve_one(c,name):
   n=norm(name)
   if not n: return {"input":name,"status":"not_found","candidates":[]}
   r=c.execute("SELECT exercise_id FROM aliases WHERE alias_norm=?",(n,)).fetchone()
-  if r: return {"input":name,"status":"matched","match":"exact","confidence":1.0,**_ex(c,r[0])}
+  if r: return {**_ex(c,r[0]),"input":name,"status":"matched","match":"exact","confidence":1.0}
   keys={row[0]:row[1] for row in c.execute("SELECT alias_norm,exercise_id FROM aliases")}
   seen,cands=set(),[]
   for k,sc in fuzzy(n,keys,n=15):
@@ -110,7 +110,7 @@ def resolve_one(c,name):
     seen.add(keys[k]); e=_ex(c,keys[k]); cands.append({"exercise_id":e["exercise_id"],"canonical":e["canonical"],"name_zh":e["name_zh"],"score":round(sc,2)})
   cands=cands[:5]
   if cands and cands[0]["score"]>=AUTO_FUZZY and (len(cands)==1 or cands[1]["score"]<cands[0]["score"]-0.05):
-    return {"input":name,"status":"matched","match":"fuzzy","confidence":cands[0]["score"],**_ex(c,cands[0]["exercise_id"])}
+    return {**_ex(c,cands[0]["exercise_id"]),"input":name,"status":"matched","match":"fuzzy","confidence":cands[0]["score"]}
   return {"input":name,"status":"ambiguous" if cands else "not_found","candidates":cands}
 def resolve_exercise(c,names):
   if isinstance(names,str): names=[names]
@@ -128,10 +128,10 @@ def add_alias(c,exercise,alias,lang=None):
   if not n: raise UserError("alias is empty after normalization")
   ex=c.execute("SELECT exercise_id FROM aliases WHERE alias_norm=?",(n,)).fetchone()
   if ex:
-    if ex[0]==eid: return {"status":"exists",**_ex(c,eid),"alias":alias}
+    if ex[0]==eid: return {**_ex(c,eid),"status":"exists","alias":alias}
     raise UserError(f"alias '{alias}' already maps to '{_ex(c,ex[0])['canonical']}'")
   dbm.add_alias_row(c,eid,alias,lang or dbm.lang_of(alias),"user"); c.commit()
-  return {"status":"added","alias":alias,"alias_norm":n,**_ex(c,eid)}
+  return {**_ex(c,eid),"status":"added","alias":alias,"alias_norm":n}
 def add_exercise(c,canonical,category,name_zh=None,muscle_groups=None,equipment=None,is_bodyweight=False,tracking="reps_weight",aliases=None):
   if c.execute("SELECT 1 FROM exercises WHERE canonical_name=? COLLATE NOCASE",(canonical,)).fetchone(): raise UserError(f"'{canonical}' already exists")
   for a in [canonical,name_zh,*(aliases or [])]:
@@ -142,7 +142,7 @@ def add_exercise(c,canonical,category,name_zh=None,muscle_groups=None,equipment=
   except Exception as e: c.rollback(); raise UserError(str(e))
   for a in [canonical,name_zh,*(aliases or [])]:
     if a: dbm.add_alias_row(c,eid,a,dbm.lang_of(a),"user")
-  c.commit(); return {"status":"added",**_ex(c,eid)}
+  c.commit(); return {**_ex(c,eid),"status":"added"}
 
 # ---------- logging ----------
 def epley(kg,reps):

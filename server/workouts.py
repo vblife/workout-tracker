@@ -249,7 +249,7 @@ def start_workout(c, *, mode, title=None, items=None, source_routine_id=None, id
     if idempotency_key:
         existing = c.execute("SELECT id FROM sessions WHERE idempotency_key=?", (idempotency_key,)).fetchone()
         if existing:
-            return {"status": "already_started", **_session(c, existing[0])}
+            return {**_session(c, existing[0]), "status": "already_started"}
     active = c.execute("SELECT id FROM sessions WHERE status='in_progress'").fetchone()
     if active:
         raise _error("a workout is already active; resume, finish, or abandon it first")
@@ -265,7 +265,7 @@ def start_workout(c, *, mode, title=None, items=None, source_routine_id=None, id
                 VALUES(?,?,?,?,?,?,?,?,?,?,?)""", (sid, item.get("source_routine_item_id"), item.get("position", position),
                 item.get("exercise_id"), item.get("activity_name"), item.get("target_sets"), item.get("target_reps"),
                 item.get("target_weight_kg"), item.get("target_duration_s"), item.get("target_distance_m"), item.get("notes")))
-    return {"status": "started", **_session(c, sid)}
+    return {**_session(c, sid), "status": "started"}
 
 
 def session_for_log(c, at, workout_type, session_weight_kg=None, planned_duration_min=None, session_id=None):
@@ -343,7 +343,7 @@ def finish_workout(c, at=None, session_id=None):
         c.execute("UPDATE workout_session_items SET status='skipped' WHERE session_id=? AND status='pending'", (row["id"],))
     from calories import estimate_session
     estimate_session(c, row["id"])
-    return {"status": "completed", **_session(c, row["id"])}
+    return {**_session(c, row["id"]), "status": "completed"}
 
 
 def _already_finished(c, session_id, active_id):
@@ -365,4 +365,4 @@ def abandon_workout(c, at=None):
     with dbm.transaction(c):
         c.execute("UPDATE sessions SET status='abandoned',ended_at=? WHERE id=?", (_iso(at), row["id"]))
         c.execute("UPDATE workout_session_items SET status='skipped' WHERE session_id=? AND status='pending'", (row["id"],))
-    return {"status": "abandoned", **_session(c, row["id"])}
+    return {**_session(c, row["id"]), "status": "abandoned"}
